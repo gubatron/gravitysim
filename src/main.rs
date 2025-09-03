@@ -6,9 +6,9 @@ use std::time::Duration;
 
 const WINDOW_WIDTH: f64 = 1600.0; // Window width constant
 const WINDOW_HEIGHT: f64 = 900.0; // Window height constant
-const G: f64 = 0.0001; // Reduced gravitational constant
+const G: f64 = 0.00005; // Reduced gravitational constant
 const DT: f64 = 0.001; // Time step for stability
-const SOFTENING: f64 = 100.0; // Increased to reduce close-encounter forces
+const SOFTENING: f64 = 150.0; // Increased to reduce close-encounter forces
 const MAX_VELOCITY: f64 = 5000.0; // Cap velocity magnitude
 
 /// Represents a body with mass, position, velocity, radius, and density.
@@ -199,13 +199,27 @@ fn main() -> Result<(), String> {
     let au_to_pixels = 1400.0 / 30.07; // Scale 30.07 AU to 1400 pixels
     let earth_mass = 1.0e8; // Base mass for Earth
     let pixel_per_meter = au_to_pixels / 1.496e11; // Pixels per meter (1 AU = 1.496e11 meters)
-    let velocity_scale = 1.0; // Increased for sufficient orbital speed
+    let velocity_scale = 1000.0; // Significantly increased for sufficient orbital speed
+
+    // Log initial state with calculated velocity
+    println!("Initial state:");
+    for (i, &(au_distance, mass_ratio, radius, density, orbital_speed)) in planet_data.iter().enumerate() {
+        let distance = au_distance * au_to_pixels;
+        let x = WINDOW_WIDTH / 2.0 + distance;
+        let y = WINDOW_HEIGHT / 2.0;
+        let velocity = orbital_speed * 1e3 * pixel_per_meter * velocity_scale;
+        println!(
+            "Body {}: pos=({:.2}, {:.2}), vel=(0.00, {:.6}), dist={:.2}",
+            i + 1, x, y, velocity, distance
+        );
+    }
 
     for (i, &(au_distance, mass_ratio, radius, density, orbital_speed)) in planet_data.iter().enumerate() {
         let distance = au_distance * au_to_pixels; // Convert AU to pixels
         let x = WINDOW_WIDTH / 2.0 + distance; // Place along x-axis from sun
         let y = WINDOW_HEIGHT / 2.0; // Center vertically
         let velocity = orbital_speed * 1e3 * pixel_per_meter * velocity_scale; // Convert km/s to pixels/s
+        println!("Assigning velocity to Body {}: {:.6}", i + 1, velocity); // Debug assignment
         
         bodies.push(MassBody {
             mass: mass_ratio * earth_mass, // Scale relative to Earth
@@ -215,6 +229,13 @@ fn main() -> Result<(), String> {
             density: density / 5.51, // Normalize density to [0.0, 1.0]
         });
     }
+
+    // Balance sun's velocity to counteract planet momentum
+    let mut total_momentum_y = 0.0;
+    for body in &bodies[1..] { // Skip sun
+        total_momentum_y += body.mass * body.velocity[1];
+    }
+    bodies[0].velocity = [0.0, -total_momentum_y / bodies[0].mass];
 
     /* ------------------------------------------------------------------
      * 3️⃣ Main loop
